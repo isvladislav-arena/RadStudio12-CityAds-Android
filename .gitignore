@@ -1,0 +1,35 @@
+# RAD Studio / Delphi build artifacts
+*.dcu
+*.dcp
+*.map
+*.identcache
+*.local
+*.stat
+*.rsm
+*.dSYM/
+__history/
+__recovery/
+*.tmp
+*.bak
+*.orig
+~*.pas
+~*.dpr
+
+# Platform build output
+Win32/
+Win64/
+Android/
+Android64/
+Android32/
+iOSDevice64/
+Linux64/
+macOS/
+
+# IDE / OS junk
+*.user
+*.suo
+Thumbs.db
+.DS_Store
+
+# Git bundle
+*.bundle
