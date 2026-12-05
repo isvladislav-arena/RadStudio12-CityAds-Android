@@ -155,7 +155,7 @@ end;
 
 procedure TMainForm.BuildMainView;
 var
-  Bg, HeaderBg, SearchBg, SearchLine: TRectangle;
+  Bg, HeaderBg, SearchBg: TRectangle;
   Header, HeaderRow, SearchWrap, SearchBox, CatWrap, CatContent: TLayout;
   TitleLbl, CatLbl: TLabel;
   CatScroll: THorzScrollBox;
@@ -173,7 +173,7 @@ begin
   Header := TLayout.Create(Self);
   Header.Parent := FMainView;
   Header.Align := TAlignLayout.Top;
-  Header.Height := 74;
+  Header.Height := 60;
 
   HeaderBg := MakeRect(Header, COL_BLUE, 0);
   HeaderBg.Align := TAlignLayout.Client;
@@ -213,20 +213,15 @@ begin
   SearchBox.Height := 46;
   SetMargins(SearchBox, 16, 8, 16, 0);
 
-  { Свой фон поля поиска: белая рамка 1 px. Стандартный фон TEdit в Android
-    рисует снизу толстую (около 4 px) синюю линию — он скрывается
-    в SearchApplyStyle, а вместо него остаётся тонкая линия 1 px. }
+  { Свой фон поля поиска: белая рамка 1 px, без синей линии снизу.
+    Стандартный фон TEdit в Android рисует снизу толстую синюю линию —
+    он скрывается в SearchApplyStyle. }
   SearchBg := MakeRect(SearchBox, COL_WHITE, 12);
   SearchBg.Align := TAlignLayout.Client;
   SearchBg.Stroke.Kind := TBrushKind.Solid;
   SearchBg.Stroke.Color := COL_STROKE;
   SearchBg.Stroke.Thickness := 1;
   SearchBg.HitTest := False;
-
-  SearchLine := MakeRect(SearchBg, COL_BLUE, 0);
-  SearchLine.Align := TAlignLayout.Bottom;
-  SearchLine.Height := 1;
-  SearchLine.HitTest := False;
 
   FSearchEdit := TEdit.Create(Self);
   FSearchEdit.Parent := SearchBox;
@@ -241,12 +236,12 @@ begin
   CatWrap := TLayout.Create(Self);
   CatWrap.Parent := FMainView;
   CatWrap.Align := TAlignLayout.Top;
-  CatWrap.Height := 52;
+  CatWrap.Height := 46;
 
   CatLbl := MakeLabel(CatWrap, 'Категории:', 14, COL_TEXT, True);
   CatLbl.Align := TAlignLayout.Left;
   CatLbl.Width := 92;
-  CatLbl.Height := 52;
+  CatLbl.Height := 46;
   SetMargins(CatLbl, 16, 0, 4, 0);
   CatLbl.WordWrap := False;
   CatLbl.TextSettings.VertAlign := TTextAlign.Center;
@@ -258,7 +253,7 @@ begin
   CatContent := TLayout.Create(Self);
   CatScroll.AddObject(CatContent);
   CatContent.Align := TAlignLayout.Top;
-  CatContent.Height := 52;
+  CatContent.Height := 46;
   CatContent.Width := 900;
 
   BuildCategories(CatContent);
@@ -286,17 +281,17 @@ begin
   TotalW := 12;
   for I := 0 to High(FCategories) do
   begin
-    ChipW := 24 + Length(FCategories[I]) * 9;
+    ChipW := 16 + Length(FCategories[I]) * 9;
 
     ChipRoot := TLayout.Create(Self);
     ChipRoot.Parent := ACatContent;
     ChipRoot.Align := TAlignLayout.Left;
     ChipRoot.Width := ChipW;
-    ChipRoot.Height := 52;
-    SetMargins(ChipRoot, 4, 9, 4, 9);
+    ChipRoot.Height := 46;
+    SetMargins(ChipRoot, 4, 8, 4, 8);
     ChipRoot.HitTest := False;
 
-    ChipBg := MakeRect(ChipRoot, COL_WHITE, 17);
+    ChipBg := MakeRect(ChipRoot, COL_WHITE, 15);
     ChipBg.Align := TAlignLayout.Client;
     ChipBg.Stroke.Kind := TBrushKind.Solid;
     ChipBg.Stroke.Color := COL_STROKE;
@@ -422,9 +417,10 @@ begin
   BadgeWrap.HitTest := False;
 
   Badge := MakeRect(BadgeWrap, Ad.Color, 27);
-  Badge.Align := TAlignLayout.Center;
+  Badge.Align := TAlignLayout.Top;
   Badge.Width := 54;
   Badge.Height := 54;
+  SetMargins(Badge, 11, 10, 11, 0);
   Badge.HitTest := False;
 
   BadgeText := MakeLabel(Badge, Ad.IconText, 20, COL_WHITE, True);
@@ -586,7 +582,7 @@ var
   Res: TFmxObject;
 begin
   { Убираем стандартный фон TEdit: в Android-стиле в нём снизу
-    толстая синяя линия. Свой фон и тонкая линия — в BuildMainView. }
+    толстая синяя линия. Свой фон без линии — в BuildMainView. }
   Res := (Sender as TEdit).FindStyleResource('background');
   if Res is TControl then
     TControl(Res).Visible := False;
