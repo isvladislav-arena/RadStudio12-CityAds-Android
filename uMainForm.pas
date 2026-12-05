@@ -216,7 +216,7 @@ begin
   { Свой фон поля поиска: белая рамка 1 px, без синей линии снизу.
     Стандартный фон TEdit в Android рисует снизу толстую синюю линию —
     он скрывается в SearchApplyStyle. }
-  SearchBg := MakeRect(SearchBox, COL_WHITE, 12);
+  SearchBg := MakeRect(SearchBox, COL_WHITE, 6);
   SearchBg.Align := TAlignLayout.Client;
   SearchBg.Stroke.Kind := TBrushKind.Solid;
   SearchBg.Stroke.Color := COL_STROKE;
@@ -226,7 +226,7 @@ begin
   FSearchEdit := TEdit.Create(Self);
   FSearchEdit.Parent := SearchBox;
   FSearchEdit.Align := TAlignLayout.Client;
-  FSearchEdit.TextPrompt := 'Ключевая фраза';
+  FSearchEdit.TextPrompt := ' Поиск: Ключевая фраза';
   FSearchEdit.TextSettings.Font.Size := 15;
   FSearchEdit.OnChange := SearchChanged;
   FSearchEdit.OnApplyStyleLookup := SearchApplyStyle;
@@ -291,7 +291,7 @@ begin
     SetMargins(ChipRoot, 4, 8, 4, 8);
     ChipRoot.HitTest := False;
 
-    ChipBg := MakeRect(ChipRoot, COL_WHITE, 15);
+    ChipBg := MakeRect(ChipRoot, COL_WHITE, 6);
     ChipBg.Align := TAlignLayout.Client;
     ChipBg.Stroke.Kind := TBrushKind.Solid;
     ChipBg.Stroke.Color := COL_STROKE;
