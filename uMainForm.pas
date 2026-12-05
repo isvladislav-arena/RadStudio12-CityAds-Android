@@ -43,6 +43,7 @@ type
     function FindAdById(AId: Integer): TCityAd;
 
     procedure SearchChanged(Sender: TObject);
+    procedure SearchApplyStyle(Sender: TObject);
     procedure ChipClick(Sender: TObject);
     procedure CardClick(Sender: TObject);
     procedure BackClick(Sender: TObject);
@@ -154,8 +155,8 @@ end;
 
 procedure TMainForm.BuildMainView;
 var
-  Bg, HeaderBg: TRectangle;
-  Header, HeaderRow, SearchWrap, CatWrap, CatContent: TLayout;
+  Bg, HeaderBg, SearchBg, SearchLine: TRectangle;
+  Header, HeaderRow, SearchWrap, SearchBox, CatWrap, CatContent: TLayout;
   TitleLbl, CatLbl: TLabel;
   CatScroll: THorzScrollBox;
   AdsScroll: TVertScrollBox;
@@ -206,14 +207,35 @@ begin
   SearchWrap.Align := TAlignLayout.Top;
   SearchWrap.Height := 60;
 
+  SearchBox := TLayout.Create(Self);
+  SearchBox.Parent := SearchWrap;
+  SearchBox.Align := TAlignLayout.Top;
+  SearchBox.Height := 46;
+  SetMargins(SearchBox, 16, 8, 16, 0);
+
+  { Свой фон поля поиска: белая рамка 1 px. Стандартный фон TEdit в Android
+    рисует снизу толстую (около 4 px) синюю линию — он скрывается
+    в SearchApplyStyle, а вместо него остаётся тонкая линия 1 px. }
+  SearchBg := MakeRect(SearchBox, COL_WHITE, 12);
+  SearchBg.Align := TAlignLayout.Client;
+  SearchBg.Stroke.Kind := TBrushKind.Solid;
+  SearchBg.Stroke.Color := COL_STROKE;
+  SearchBg.Stroke.Thickness := 1;
+  SearchBg.HitTest := False;
+
+  SearchLine := MakeRect(SearchBg, COL_BLUE, 0);
+  SearchLine.Align := TAlignLayout.Bottom;
+  SearchLine.Height := 1;
+  SearchLine.HitTest := False;
+
   FSearchEdit := TEdit.Create(Self);
-  FSearchEdit.Parent := SearchWrap;
-  FSearchEdit.Align := TAlignLayout.Top;
-  FSearchEdit.Height := 46;
-  SetMargins(FSearchEdit, 16, 8, 16, 0);
+  FSearchEdit.Parent := SearchBox;
+  FSearchEdit.Align := TAlignLayout.Client;
   FSearchEdit.TextPrompt := 'Ключевая фраза';
   FSearchEdit.TextSettings.Font.Size := 15;
   FSearchEdit.OnChange := SearchChanged;
+  FSearchEdit.OnApplyStyleLookup := SearchApplyStyle;
+  SearchApplyStyle(FSearchEdit);
 
   { Категории }
   CatWrap := TLayout.Create(Self);
@@ -264,17 +286,17 @@ begin
   TotalW := 12;
   for I := 0 to High(FCategories) do
   begin
-    ChipW := 36 + Length(FCategories[I]) * 9;
+    ChipW := 24 + Length(FCategories[I]) * 9;
 
     ChipRoot := TLayout.Create(Self);
     ChipRoot.Parent := ACatContent;
     ChipRoot.Align := TAlignLayout.Left;
     ChipRoot.Width := ChipW;
     ChipRoot.Height := 52;
-    SetMargins(ChipRoot, 4, 7, 4, 7);
+    SetMargins(ChipRoot, 4, 9, 4, 9);
     ChipRoot.HitTest := False;
 
-    ChipBg := MakeRect(ChipRoot, COL_WHITE, 19);
+    ChipBg := MakeRect(ChipRoot, COL_WHITE, 17);
     ChipBg.Align := TAlignLayout.Client;
     ChipBg.Stroke.Kind := TBrushKind.Solid;
     ChipBg.Stroke.Color := COL_STROKE;
@@ -557,6 +579,17 @@ end;
 procedure TMainForm.SearchChanged(Sender: TObject);
 begin
   RefreshAds;
+end;
+
+procedure TMainForm.SearchApplyStyle(Sender: TObject);
+var
+  Res: TFmxObject;
+begin
+  { Убираем стандартный фон TEdit: в Android-стиле в нём снизу
+    толстая синяя линия. Свой фон и тонкая линия — в BuildMainView. }
+  Res := (Sender as TEdit).FindStyleResource('background');
+  if Res is TControl then
+    TControl(Res).Visible := False;
 end;
 
 procedure TMainForm.ChipClick(Sender: TObject);
