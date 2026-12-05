@@ -157,7 +157,7 @@ procedure TMainForm.BuildMainView;
 var
   Bg, HeaderBg, SearchBg: TRectangle;
   Header, HeaderRow, SearchWrap, SearchBox, CatWrap, CatContent: TLayout;
-  TitleLbl, CatLbl: TLabel;
+  CatLbl: TLabel;
   CatScroll: THorzScrollBox;
   AdsScroll: TVertScrollBox;
 begin
@@ -173,7 +173,7 @@ begin
   Header := TLayout.Create(Self);
   Header.Parent := FMainView;
   Header.Align := TAlignLayout.Top;
-  Header.Height := 60;
+  Header.Height := 50;
 
   HeaderBg := MakeRect(Header, COL_BLUE, 0);
   HeaderBg.Align := TAlignLayout.Client;
@@ -183,34 +183,27 @@ begin
   HeaderRow.Parent := Header;
   HeaderRow.Align := TAlignLayout.Top;
   HeaderRow.Height := 38;
-  SetMargins(HeaderRow, 16, 18, 16, 0);
+  SetMargins(HeaderRow, 16, 8, 16, 0);
   HeaderRow.HitTest := False;
-
-  TitleLbl := MakeLabel(HeaderRow, 'ПромТех - Задачи', 19, COL_WHITE, True);
-  TitleLbl.Align := TAlignLayout.Left;
-  TitleLbl.Width := 208;
-  TitleLbl.Height := 38;
-  TitleLbl.WordWrap := False;
-  TitleLbl.TextSettings.VertAlign := TTextAlign.Center;
 
   FCountLabel := MakeLabel(HeaderRow, '', 12, COL_BG, False);
   FCountLabel.Align := TAlignLayout.Left;
-  FCountLabel.Width := 145;
+  FCountLabel.Width := 200;
   FCountLabel.Height := 38;
-  SetMargins(FCountLabel, 8, 0, 0, 0);
   FCountLabel.WordWrap := False;
+  FCountLabel.TextSettings.HorzAlign := TTextAlign.Leading;
   FCountLabel.TextSettings.VertAlign := TTextAlign.Center;
 
   { Поиск }
   SearchWrap := TLayout.Create(Self);
   SearchWrap.Parent := FMainView;
   SearchWrap.Align := TAlignLayout.Top;
-  SearchWrap.Height := 60;
+  SearchWrap.Height := 52;
 
   SearchBox := TLayout.Create(Self);
   SearchBox.Parent := SearchWrap;
   SearchBox.Align := TAlignLayout.Top;
-  SearchBox.Height := 46;
+  SearchBox.Height := 38;
   SetMargins(SearchBox, 16, 8, 16, 0);
 
   { Свой фон поля поиска: белая рамка 1 px, без синей линии снизу.
@@ -387,7 +380,7 @@ begin
   end;
 
   FCardsLayout.Height := TotalHeight;
-  FCountLabel.Text := Format('Найдено задач: %d', [Count]);
+  FCountLabel.Text := Format('Всего задач: %d', [Count]);
 end;
 
 procedure TMainForm.AddCard(const Ad: TCityAd);
@@ -617,3 +610,4 @@ begin
 end;
 
 end.
+
