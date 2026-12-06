@@ -187,9 +187,11 @@ begin
   HeaderRow.HitTest := False;
 
   FCountLabel := MakeLabel(HeaderRow, '', 12, COL_BG, False);
+  { Позиция относительная: выравнивание по левому краю строки шапки,
+    а сдвиг вверх на 10 px задан полями (верхнее -10, нижнее +10) }
   FCountLabel.Align := TAlignLayout.Left;
   FCountLabel.Width := 200;
-  FCountLabel.Height := 38;
+  SetMargins(FCountLabel, 0, -10, 0, 10);
   FCountLabel.WordWrap := False;
   FCountLabel.TextSettings.HorzAlign := TTextAlign.Leading;
   FCountLabel.TextSettings.VertAlign := TTextAlign.Center;
