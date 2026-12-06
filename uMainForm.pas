@@ -124,7 +124,7 @@ begin
   Height := 852;
 
   FSelectedCategory := 'Все';
-  FCategories := ['Все', 'Совещания', 'Проблемы', 'События'];
+  FCategories := ['Все', 'Совещания', 'Проблемы'];
 
   FAds := CreateMockAds;
   FChipRects := TList<TRectangle>.Create;
