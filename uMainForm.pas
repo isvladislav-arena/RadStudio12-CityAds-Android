@@ -19,15 +19,19 @@ type
     FMainView: TLayout;
     FDetailView: TLayout;
     FSearchEdit: TEdit;
+    FClearBtn: TLabel;
     FCountLabel: TLabel;
     FCardsLayout: TLayout;
+    FEmptyView: TLayout;
 
     FChipRects: TList<TRectangle>;
     FChipLabels: TList<TLabel>;
+    FChipLines: TList<TRectangle>;
 
     FDetailBadge: TRectangle;
     FDetailBadgeText: TLabel;
     FDetailCategory: TLabel;
+    FDetailTag: TRectangle;
     FDetailTitle: TLabel;
     FDetailMeta: TLabel;
     FDetailText: TLabel;
@@ -44,8 +48,16 @@ type
 
     procedure SearchChanged(Sender: TObject);
     procedure SearchApplyStyle(Sender: TObject);
+    procedure ClearSearchClick(Sender: TObject);
     procedure ChipClick(Sender: TObject);
     procedure CardClick(Sender: TObject);
+    procedure CardMouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Single);
+    procedure CardMouseUp(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Single);
+    procedure CardMouseLeave(Sender: TObject);
+    procedure CardRestoreColor(Sender: TObject);
+    procedure ResetClick(Sender: TObject);
     procedure BackClick(Sender: TObject);
   public
     constructor Create(AOwner: TComponent); override;
@@ -61,14 +73,15 @@ uses
   uMockData;
 
 const
-  COL_BLUE: TAlphaColor = $FF2563EB;
-  COL_BLUE_LIGHT: TAlphaColor = $FF3B82F6;
-  COL_BG: TAlphaColor = $FFF2F4F7;
+  { Палитра в духе Яндекс Почты: белый фон, чёрный текст, жёлтый акцент }
+  COL_YELLOW: TAlphaColor = $FFFFCC00;
+  COL_BLACK: TAlphaColor = $FF21201F;
+  COL_GREY: TAlphaColor = $FF8A8A8A;
+  COL_BG: TAlphaColor = $FFF2F2F2;
+  COL_DIVIDER: TAlphaColor = $FFE5E5E5;
+  COL_UNREAD: TAlphaColor = $FFFFF8E0;
   COL_WHITE: TAlphaColor = $FFFFFFFF;
-  COL_TEXT: TAlphaColor = $FF111827;
-  COL_GREY: TAlphaColor = $FF6B7280;
-  COL_STROKE: TAlphaColor = $FFE5E7EB;
-  COL_ORANGE: TAlphaColor = $FFF97316;
+  CARD_H: Single = 100;
 
 { ---------- вспомогательные процедуры построения UI ---------- }
 
@@ -108,6 +121,7 @@ end;
 procedure CenterLabel(ALabel: TLabel);
 begin
   ALabel.Align := TAlignLayout.Client;
+  ALabel.WordWrap := False;
   ALabel.TextSettings.HorzAlign := TTextAlign.Center;
   ALabel.TextSettings.VertAlign := TTextAlign.Center;
 end;
@@ -129,6 +143,7 @@ begin
   FAds := CreateMockAds;
   FChipRects := TList<TRectangle>.Create;
   FChipLabels := TList<TLabel>.Create;
+  FChipLines := TList<TRectangle>.Create;
 
   BuildMainView;
   BuildDetailView;
@@ -148,6 +163,7 @@ begin
   end;
   FChipRects.Free;
   FChipLabels.Free;
+  FChipLines.Free;
   inherited Destroy;
 end;
 
@@ -155,9 +171,11 @@ end;
 
 procedure TMainForm.BuildMainView;
 var
-  Bg, HeaderBg, SearchBg: TRectangle;
-  Header, HeaderRow, SearchWrap, SearchBox, CatWrap, CatContent: TLayout;
-  CatLbl: TLabel;
+  Bg, SearchBg, ResetBg, Divider, LensHandle: TRectangle;
+  Lens: TCircle;
+  TitleBar, SearchWrap, SearchBox, CatWrap, CatContent: TLayout;
+  EmptyContent, ResetRoot: TLayout;
+  EmptyLbl, ResetLbl: TLabel;
   CatScroll: THorzScrollBox;
   AdsScroll: TVertScrollBox;
 begin
@@ -165,81 +183,91 @@ begin
   FMainView.Parent := Self;
   FMainView.Align := TAlignLayout.Client;
 
-  Bg := MakeRect(FMainView, COL_BG, 0);
+  Bg := MakeRect(FMainView, COL_WHITE, 0);
   Bg.Align := TAlignLayout.Client;
   Bg.HitTest := False;
 
-  { Шапка }
-  Header := TLayout.Create(Self);
-  Header.Parent := FMainView;
-  Header.Align := TAlignLayout.Top;
-  Header.Height := 50;
+  { Заголовок: количество задач }
+  TitleBar := TLayout.Create(Self);
+  TitleBar.Parent := FMainView;
+  TitleBar.Align := TAlignLayout.Top;
+  TitleBar.Height := 46;
+  TitleBar.HitTest := False;
 
-  HeaderBg := MakeRect(Header, COL_BLUE, 0);
-  HeaderBg.Align := TAlignLayout.Client;
-  HeaderBg.HitTest := False;
-
-  HeaderRow := TLayout.Create(Self);
-  HeaderRow.Parent := Header;
-  HeaderRow.Align := TAlignLayout.Top;
-  HeaderRow.Height := 38;
-  SetMargins(HeaderRow, 16, 8, 16, 0);
-  HeaderRow.HitTest := False;
-
-  FCountLabel := MakeLabel(HeaderRow, '', 12, COL_BG, False);
-  { Позиция относительная: выравнивание по левому краю строки шапки,
-    а сдвиг вверх на 10 px задан полями (верхнее -10, нижнее +10) }
+  FCountLabel := MakeLabel(TitleBar, '', 15, COL_BLACK, True);
   FCountLabel.Align := TAlignLayout.Left;
-  FCountLabel.Width := 200;
-  SetMargins(FCountLabel, 0, -10, 0, 10);
+  FCountLabel.Width := 240;
   FCountLabel.WordWrap := False;
   FCountLabel.TextSettings.HorzAlign := TTextAlign.Leading;
   FCountLabel.TextSettings.VertAlign := TTextAlign.Center;
+  SetMargins(FCountLabel, 16, 0, 16, 0);
 
-  { Поиск }
+  { Поиск: серое скруглённое поле со значком лупы.
+    Стандартный фон TEdit в Android рисует снизу толстую синюю линию —
+    он скрывается в SearchApplyStyle. }
   SearchWrap := TLayout.Create(Self);
   SearchWrap.Parent := FMainView;
   SearchWrap.Align := TAlignLayout.Top;
-  SearchWrap.Height := 52;
+  SearchWrap.Height := 46;
 
   SearchBox := TLayout.Create(Self);
   SearchBox.Parent := SearchWrap;
   SearchBox.Align := TAlignLayout.Top;
   SearchBox.Height := 38;
-  SetMargins(SearchBox, 16, 8, 16, 0);
+  SetMargins(SearchBox, 16, 0, 16, 8);
 
-  { Свой фон поля поиска: белая рамка 1 px, без синей линии снизу.
-    Стандартный фон TEdit в Android рисует снизу толстую синюю линию —
-    он скрывается в SearchApplyStyle. }
-  SearchBg := MakeRect(SearchBox, COL_WHITE, 6);
+  SearchBg := MakeRect(SearchBox, COL_BG, 19);
   SearchBg.Align := TAlignLayout.Client;
-  SearchBg.Stroke.Kind := TBrushKind.Solid;
-  SearchBg.Stroke.Color := COL_STROKE;
-  SearchBg.Stroke.Thickness := 1;
   SearchBg.HitTest := False;
+
+  { Лупа: кольцо и ручка под 45 градусов }
+  Lens := TCircle.Create(Self);
+  Lens.Parent := SearchBox;
+  Lens.Width := 14;
+  Lens.Height := 14;
+  Lens.Position.X := 16;
+  Lens.Position.Y := 10;
+  Lens.Fill.Kind := TBrushKind.None;
+  Lens.Stroke.Kind := TBrushKind.Solid;
+  Lens.Stroke.Color := COL_GREY;
+  Lens.Stroke.Thickness := 1.5;
+  Lens.HitTest := False;
+
+  LensHandle := MakeRect(SearchBox, COL_GREY, 1);
+  LensHandle.Width := 2;
+  LensHandle.Height := 7;
+  LensHandle.Position.X := 28;
+  LensHandle.Position.Y := 20;
+  LensHandle.RotationAngle := -45;
+  LensHandle.HitTest := False;
 
   FSearchEdit := TEdit.Create(Self);
   FSearchEdit.Parent := SearchBox;
   FSearchEdit.Align := TAlignLayout.Client;
+  SetMargins(FSearchEdit, 40, 0, 36, 0);
   FSearchEdit.TextPrompt := ' Поиск: Ключевая фраза';
   FSearchEdit.TextSettings.Font.Size := 15;
   FSearchEdit.OnChange := SearchChanged;
   FSearchEdit.OnApplyStyleLookup := SearchApplyStyle;
   SearchApplyStyle(FSearchEdit);
 
-  { Категории }
+  { Кнопка очистки справа: видна, только когда в поле есть текст }
+  FClearBtn := MakeLabel(SearchBox, '×', 20, COL_GREY, False);
+  FClearBtn.Align := TAlignLayout.Right;
+  FClearBtn.Width := 24;
+  FClearBtn.WordWrap := False;
+  FClearBtn.TextSettings.HorzAlign := TTextAlign.Center;
+  FClearBtn.TextSettings.VertAlign := TTextAlign.Center;
+  FClearBtn.HitTest := True;
+  FClearBtn.Visible := False;
+  FClearBtn.OnClick := ClearSearchClick;
+  SetMargins(FClearBtn, 0, 0, 10, 0);
+
+  { Вкладки категорий }
   CatWrap := TLayout.Create(Self);
   CatWrap.Parent := FMainView;
   CatWrap.Align := TAlignLayout.Top;
-  CatWrap.Height := 46;
-
-  CatLbl := MakeLabel(CatWrap, 'Категории:', 14, COL_TEXT, True);
-  CatLbl.Align := TAlignLayout.Left;
-  CatLbl.Width := 92;
-  CatLbl.Height := 46;
-  SetMargins(CatLbl, 16, 0, 4, 0);
-  CatLbl.WordWrap := False;
-  CatLbl.TextSettings.VertAlign := TTextAlign.Center;
+  CatWrap.Height := 44;
 
   CatScroll := THorzScrollBox.Create(Self);
   CatScroll.Parent := CatWrap;
@@ -248,85 +276,128 @@ begin
   CatContent := TLayout.Create(Self);
   CatScroll.AddObject(CatContent);
   CatContent.Align := TAlignLayout.Top;
-  CatContent.Height := 46;
+  CatContent.Height := 44;
   CatContent.Width := 900;
 
   BuildCategories(CatContent);
+
+  Divider := MakeRect(FMainView, COL_DIVIDER, 0);
+  Divider.Align := TAlignLayout.Top;
+  Divider.Height := 1;
+  Divider.HitTest := False;
 
   { Список задач }
   AdsScroll := TVertScrollBox.Create(Self);
   AdsScroll.Parent := FMainView;
   AdsScroll.Align := TAlignLayout.Client;
-  SetMargins(AdsScroll, 0, 4, 0, 0);
 
   FCardsLayout := TLayout.Create(Self);
   AdsScroll.AddObject(FCardsLayout);
   FCardsLayout.Align := TAlignLayout.Top;
   FCardsLayout.Height := 600;
+
+  { Пустое состояние: показывается, когда по фильтру нет задач.
+    Содержимое создаётся один раз, поэтому кнопку можно нажимать. }
+  FEmptyView := TLayout.Create(Self);
+  FEmptyView.Parent := FMainView;
+  FEmptyView.Align := TAlignLayout.Client;
+  FEmptyView.Visible := False;
+
+  EmptyContent := TLayout.Create(Self);
+  EmptyContent.Parent := FEmptyView;
+  EmptyContent.Align := TAlignLayout.Center;
+  EmptyContent.Width := 320;
+  EmptyContent.Height := 88;
+
+  EmptyLbl := MakeLabel(EmptyContent, 'Ничего не найдено', 16, COL_GREY, False);
+  EmptyLbl.Height := 24;
+  EmptyLbl.TextSettings.HorzAlign := TTextAlign.Center;
+
+  ResetRoot := TLayout.Create(Self);
+  ResetRoot.Parent := EmptyContent;
+  ResetRoot.Align := TAlignLayout.Top;
+  ResetRoot.Height := 44;
+  SetMargins(ResetRoot, 50, 20, 50, 0);
+
+  ResetBg := MakeRect(ResetRoot, COL_YELLOW, 12);
+  ResetBg.Align := TAlignLayout.Client;
+  ResetBg.OnClick := ResetClick;
+
+  ResetLbl := MakeLabel(ResetBg, 'Сбросить фильтр', 15, COL_BLACK, True);
+  CenterLabel(ResetLbl);
 end;
 
 procedure TMainForm.BuildCategories(ACatContent: TLayout);
 var
   I: Integer;
-  TotalW, ChipW: Single;
-  ChipRoot: TLayout;
-  ChipBg: TRectangle;
-  ChipLbl: TLabel;
+  TotalW, TabW: Single;
+  TabRoot: TLayout;
+  TabHit, TabLine: TRectangle;
+  TabLbl: TLabel;
 begin
-  TotalW := 12;
+  TotalW := 0;
   for I := 0 to High(FCategories) do
   begin
-    ChipW := 16 + Length(FCategories[I]) * 9;
+    TabW := 24 + Length(FCategories[I]) * 9;
 
-    ChipRoot := TLayout.Create(Self);
-    ChipRoot.Parent := ACatContent;
-    ChipRoot.Align := TAlignLayout.Left;
-    ChipRoot.Width := ChipW;
-    ChipRoot.Height := 46;
-    SetMargins(ChipRoot, 4, 8, 4, 8);
-    ChipRoot.HitTest := False;
+    TabRoot := TLayout.Create(Self);
+    TabRoot.Parent := ACatContent;
+    TabRoot.Align := TAlignLayout.Left;
+    TabRoot.Width := TabW;
+    TabRoot.Height := 44;
+    TabRoot.HitTest := False;
+    SetMargins(TabRoot, 0, 0, 24, 0);
+    if I = 0 then
+      TabRoot.Margins.Left := 16;
 
-    ChipBg := MakeRect(ChipRoot, COL_WHITE, 6);
-    ChipBg.Align := TAlignLayout.Client;
-    ChipBg.Stroke.Kind := TBrushKind.Solid;
-    ChipBg.Stroke.Color := COL_STROKE;
-    ChipBg.Stroke.Thickness := 1;
-    ChipBg.Tag := I;
-    ChipBg.OnClick := ChipClick;
+    { Невидимая область нажатия и подпись вкладки }
+    TabHit := MakeRect(TabRoot, COL_WHITE, 0);
+    TabHit.Align := TAlignLayout.Client;
+    TabHit.Tag := I;
+    TabHit.OnClick := ChipClick;
 
-    ChipLbl := MakeLabel(ChipBg, FCategories[I], 13, COL_TEXT, False);
-    CenterLabel(ChipLbl);
+    TabLbl := MakeLabel(TabHit, FCategories[I], 15, COL_GREY, False);
+    CenterLabel(TabLbl);
 
-    FChipRects.Add(ChipBg);
-    FChipLabels.Add(ChipLbl);
+    { Жёлтая полоска под выбранной вкладкой }
+    TabLine := MakeRect(TabRoot, COL_YELLOW, 0);
+    TabLine.Align := TAlignLayout.Bottom;
+    TabLine.Height := 3;
+    TabLine.Visible := False;
+    TabLine.HitTest := False;
 
-    TotalW := TotalW + ChipW + 8;
+    FChipRects.Add(TabHit);
+    FChipLabels.Add(TabLbl);
+    FChipLines.Add(TabLine);
+
+    TotalW := TotalW + TabW + 24;
   end;
-  ACatContent.Width := TotalW + 12;
+  ACatContent.Width := TotalW + 16;
 end;
 
 procedure TMainForm.RefreshChips;
 var
   I: Integer;
+  Sel: Boolean;
 begin
   for I := 0 to High(FCategories) do
   begin
-    if FCategories[I] = FSelectedCategory then
+    Sel := FCategories[I] = FSelectedCategory;
+    FChipLines[I].Visible := Sel;
+    if Sel then
     begin
-      FChipRects[I].Fill.Color := COL_BLUE;
-      FChipLabels[I].TextSettings.FontColor := COL_WHITE;
+      FChipLabels[I].TextSettings.FontColor := COL_BLACK;
       FChipLabels[I].TextSettings.Font.Style := [TFontStyle.fsBold];
     end
     else
     begin
-      FChipRects[I].Fill.Color := COL_WHITE;
-      FChipLabels[I].TextSettings.FontColor := COL_TEXT;
+      FChipLabels[I].TextSettings.FontColor := COL_GREY;
       FChipLabels[I].TextSettings.Font.Style := [];
     end;
   end;
 end;
 
-{ ---------- список карточек ---------- }
+{ ---------- список задач ---------- }
 
 function TMainForm.Matches(const Ad: TCityAd): Boolean;
 var
@@ -352,13 +423,12 @@ var
   I, Count: Integer;
   TotalHeight: Single;
   Ad: TCityAd;
-  EmptyLbl: TLabel;
 begin
   for I := FCardsLayout.ChildrenCount - 1 downto 0 do
     FCardsLayout.Children[I].Free;
 
   Count := 0;
-  TotalHeight := 12;
+  TotalHeight := 0;
 
   for Ad in FAds do
   begin
@@ -366,169 +436,235 @@ begin
     begin
       AddCard(Ad);
       Inc(Count);
-      TotalHeight := TotalHeight + 150 + 12;
+      TotalHeight := TotalHeight + CARD_H;
     end;
   end;
 
-  if Count = 0 then
-  begin
-    EmptyLbl := MakeLabel(FCardsLayout,
-      'Ничего не найдено.' + #13#10 + 'Попробуйте другой запрос или категорию.',
-      15, COL_GREY, False);
-    EmptyLbl.Height := 64;
-    SetMargins(EmptyLbl, 16, 24, 16, 0);
-    EmptyLbl.TextSettings.HorzAlign := TTextAlign.Center;
-    TotalHeight := 140;
-  end;
-
   FCardsLayout.Height := TotalHeight;
+  FEmptyView.Visible := Count = 0;
   FCountLabel.Text := Format('Всего задач: %d', [Count]);
 end;
 
 procedure TMainForm.AddCard(const Ad: TCityAd);
 var
-  Root, BadgeWrap, TextWrap: TLayout;
-  Bg, Badge: TRectangle;
-  BadgeText, CatLbl, TitleLbl, DescLbl, MetaLbl: TLabel;
+  Root, AvatarWrap, TextWrap, TitleRow, PlaceRow: TLayout;
+  Bg, Stripe, Avatar, Chip, ImpTag, Divider: TRectangle;
+  AvatarText, TitleLbl, DateLbl, DescLbl, ChipLbl, ImpLbl: TLabel;
 begin
   Root := TLayout.Create(Self);
   Root.Parent := FCardsLayout;
   Root.Align := TAlignLayout.Top;
-  Root.Height := 150;
-  SetMargins(Root, 16, 6, 16, 6);
+  Root.Height := CARD_H;
 
-  Bg := MakeRect(Root, COL_WHITE, 16);
+  { Строка списка без карточек и теней, как письма в Яндекс Почте }
+  Bg := MakeRect(Root, COL_WHITE, 0);
   Bg.Align := TAlignLayout.Client;
-  Bg.Stroke.Kind := TBrushKind.Solid;
-  Bg.Stroke.Color := COL_STROKE;
-  Bg.Stroke.Thickness := 1;
   Bg.Tag := Ad.Id;
   Bg.OnClick := CardClick;
+  Bg.OnMouseDown := CardMouseDown;
+  Bg.OnMouseUp := CardMouseUp;
+  Bg.OnMouseLeave := CardMouseLeave;
 
-  BadgeWrap := TLayout.Create(Self);
-  BadgeWrap.Parent := Bg;
-  BadgeWrap.Align := TAlignLayout.Left;
-  BadgeWrap.Width := 76;
-  BadgeWrap.HitTest := False;
+  { Важная задача: светло-жёлтый фон и жёлтая полоска слева }
+  if Ad.IsImportant then
+  begin
+    Bg.Fill.Color := COL_UNREAD;
+    { Полоска поверх фона, на всю высоту строки (высота задана CARD_H),
+      чтобы значок и текст не сдвигались вправо }
+    Stripe := MakeRect(Bg, COL_YELLOW, 0);
+    Stripe.Width := 3;
+    Stripe.Height := CARD_H;
+    Stripe.Position.X := 0;
+    Stripe.Position.Y := 0;
+    Stripe.HitTest := False;
+  end;
 
-  Badge := MakeRect(BadgeWrap, Ad.Color, 27);
-  Badge.Align := TAlignLayout.Top;
-  Badge.Width := 54;
-  Badge.Height := 54;
-  SetMargins(Badge, 11, 10, 11, 0);
-  Badge.HitTest := False;
+  { Круглый значок задачи: 16 + 40 + 16 = 72 px }
+  AvatarWrap := TLayout.Create(Self);
+  AvatarWrap.Parent := Bg;
+  AvatarWrap.Align := TAlignLayout.Left;
+  AvatarWrap.Width := 72;
+  AvatarWrap.HitTest := False;
 
-  BadgeText := MakeLabel(Badge, Ad.IconText, 20, COL_WHITE, True);
-  CenterLabel(BadgeText);
+  Avatar := MakeRect(AvatarWrap, Ad.Color, 20);
+  Avatar.Align := TAlignLayout.Top;
+  Avatar.Height := 40;
+  Avatar.HitTest := False;
+  SetMargins(Avatar, 16, 14, 16, 0);
+
+  AvatarText := MakeLabel(Avatar, Ad.IconText, 20, COL_WHITE, False);
+  CenterLabel(AvatarText);
 
   TextWrap := TLayout.Create(Self);
   TextWrap.Parent := Bg;
   TextWrap.Align := TAlignLayout.Client;
   TextWrap.HitTest := False;
-  SetMargins(TextWrap, 0, 10, 0, 8);
+  SetMargins(TextWrap, 0, 12, 16, 0);
 
-  CatLbl := MakeLabel(TextWrap, Ad.Category.ToUpper, 11, Ad.Color, True);
-  CatLbl.Height := 18;
-  SetMargins(CatLbl, 2, 0, 12, 0);
+  { Заголовок и время }
+  TitleRow := TLayout.Create(Self);
+  TitleRow.Parent := TextWrap;
+  TitleRow.Align := TAlignLayout.Top;
+  TitleRow.Height := 20;
+  TitleRow.HitTest := False;
+
+  DateLbl := MakeLabel(TitleRow, Ad.DateText, 12, COL_GREY, False);
+  DateLbl.Align := TAlignLayout.Right;
+  DateLbl.Width := 92;
+  DateLbl.WordWrap := False;
+  DateLbl.TextSettings.HorzAlign := TTextAlign.Trailing;
+  DateLbl.TextSettings.VertAlign := TTextAlign.Center;
+
+  TitleLbl := MakeLabel(TitleRow, Ad.Title, 15, COL_BLACK, Ad.IsImportant);
+  TitleLbl.Align := TAlignLayout.Client;
+  TitleLbl.WordWrap := False;
+  TitleLbl.TextSettings.Trimming := TTextTrimming.Character;
+  TitleLbl.TextSettings.VertAlign := TTextAlign.Center;
+  SetMargins(TitleLbl, 0, 0, 8, 0);
+
+  { Начало описания }
+  DescLbl := MakeLabel(TextWrap, Ad.Description, 13, COL_GREY, False);
+  DescLbl.Height := 34;
+  SetMargins(DescLbl, 0, 2, 0, 0);
+
+  { Место серой плашкой, как вложение; метка «ВАЖНО» справа }
+  PlaceRow := TLayout.Create(Self);
+  PlaceRow.Parent := TextWrap;
+  PlaceRow.Align := TAlignLayout.Top;
+  PlaceRow.Height := 18;
+  PlaceRow.HitTest := False;
+  SetMargins(PlaceRow, 0, 2, 0, 0);
+
+  Chip := MakeRect(PlaceRow, COL_BG, 8);
+  Chip.Align := TAlignLayout.Left;
+  Chip.Width := 16 + Length(Ad.Place) * 7;
+  Chip.HitTest := False;
+
+  ChipLbl := MakeLabel(Chip, Ad.Place, 12, COL_GREY, False);
+  CenterLabel(ChipLbl);
+
   if Ad.IsImportant then
-    CatLbl.Text := CatLbl.Text + '  •  ВАЖНО';
+  begin
+    ImpTag := MakeRect(PlaceRow, COL_YELLOW, 8);
+    ImpTag.Align := TAlignLayout.Right;
+    ImpTag.Width := 50;
+    ImpTag.HitTest := False;
+    SetMargins(ImpTag, 0, 1, 0, 1);
 
-  TitleLbl := MakeLabel(TextWrap, Ad.Title, 15, COL_TEXT, True);
-  TitleLbl.Height := 40;
-  SetMargins(TitleLbl, 2, 2, 12, 0);
+    ImpLbl := MakeLabel(ImpTag, 'ВАЖНО', 10, COL_BLACK, True);
+    CenterLabel(ImpLbl);
+  end;
 
-  DescLbl := MakeLabel(TextWrap, Ad.Description, 12, COL_GREY, False);
-  DescLbl.Height := 36;
-  SetMargins(DescLbl, 2, 0, 12, 0);
-
-  MetaLbl := MakeLabel(TextWrap, Ad.Place + ' • ' + Ad.DateText, 12, COL_GREY, False);
-  MetaLbl.Height := 18;
-  SetMargins(MetaLbl, 2, 2, 12, 0);
+  { Разделитель между строками }
+  Divider := MakeRect(Bg, COL_DIVIDER, 0);
+  Divider.Align := TAlignLayout.Bottom;
+  Divider.Height := 1;
+  Divider.HitTest := False;
+  SetMargins(Divider, 72, 0, 0, 0);
 end;
 
-{ ---------- экран деталей ---------- }
+{ ---------- экран задачи ---------- }
 
 procedure TMainForm.BuildDetailView;
 var
-  Bg, TopBg, BackBg: TRectangle;
-  TopBar, BackRoot, Content, BadgeRow: TLayout;
-  TopTitleLbl, BackLbl: TLabel;
+  Bg, BackHit, Divider, Divider2: TRectangle;
+  TopBar, BackRoot, DetailContent, HeadRow: TLayout;
+  BackLbl, TagLbl: TLabel;
+  DetailScroll: TVertScrollBox;
 begin
   FDetailView := TLayout.Create(Self);
   FDetailView.Parent := Self;
   FDetailView.Align := TAlignLayout.Client;
   FDetailView.Visible := False;
 
-  Bg := MakeRect(FDetailView, COL_BG, 0);
+  Bg := MakeRect(FDetailView, COL_WHITE, 0);
   Bg.Align := TAlignLayout.Client;
   Bg.HitTest := False;
 
+  { Верхняя панель со стрелкой «Назад» }
   TopBar := TLayout.Create(Self);
   TopBar.Parent := FDetailView;
   TopBar.Align := TAlignLayout.Top;
-  TopBar.Height := 68;
-
-  TopBg := MakeRect(TopBar, COL_BLUE, 0);
-  TopBg.Align := TAlignLayout.Client;
-  TopBg.HitTest := False;
+  TopBar.Height := 52;
 
   BackRoot := TLayout.Create(Self);
   BackRoot.Parent := TopBar;
   BackRoot.Align := TAlignLayout.Left;
-  BackRoot.Width := 124;
-  SetMargins(BackRoot, 16, 15, 0, 15);
+  BackRoot.Width := 48;
   BackRoot.HitTest := False;
+  SetMargins(BackRoot, 8, 0, 0, 0);
 
-  BackBg := MakeRect(BackRoot, COL_BLUE_LIGHT, 19);
-  BackBg.Align := TAlignLayout.Client;
-  BackBg.OnClick := BackClick;
+  BackHit := MakeRect(BackRoot, COL_WHITE, 0);
+  BackHit.Align := TAlignLayout.Client;
+  BackHit.OnClick := BackClick;
 
-  BackLbl := MakeLabel(BackBg, '‹  Назад', 14, COL_WHITE, True);
+  BackLbl := MakeLabel(BackHit, '←', 24, COL_BLACK, False);
   CenterLabel(BackLbl);
 
-  TopTitleLbl := MakeLabel(TopBar, 'Задача', 16, COL_WHITE, True);
-  TopTitleLbl.Align := TAlignLayout.Client;
-  SetMargins(TopTitleLbl, 124, 0, 16, 0);
-  TopTitleLbl.TextSettings.HorzAlign := TTextAlign.Center;
-  TopTitleLbl.TextSettings.VertAlign := TTextAlign.Center;
+  Divider := MakeRect(FDetailView, COL_DIVIDER, 0);
+  Divider.Align := TAlignLayout.Top;
+  Divider.Height := 1;
+  Divider.HitTest := False;
 
-  Content := TLayout.Create(Self);
-  Content.Parent := FDetailView;
-  Content.Align := TAlignLayout.Top;
-  Content.Height := 560;
-  Content.HitTest := False;
+  { Содержимое прокручивается, если текст не помещается на экране }
+  DetailScroll := TVertScrollBox.Create(Self);
+  DetailScroll.Parent := FDetailView;
+  DetailScroll.Align := TAlignLayout.Client;
 
-  BadgeRow := TLayout.Create(Self);
-  BadgeRow.Parent := Content;
-  BadgeRow.Align := TAlignLayout.Top;
-  BadgeRow.Height := 88;
-  BadgeRow.HitTest := False;
+  DetailContent := TLayout.Create(Self);
+  DetailScroll.AddObject(DetailContent);
+  DetailContent.Align := TAlignLayout.Top;
+  DetailContent.Height := 424;
 
-  FDetailBadge := MakeRect(BadgeRow, COL_BLUE, 32);
+  { Значок, категория и метка «ВАЖНО» }
+  HeadRow := TLayout.Create(Self);
+  HeadRow.Parent := DetailContent;
+  HeadRow.Align := TAlignLayout.Top;
+  HeadRow.Height := 40;
+  HeadRow.HitTest := False;
+  SetMargins(HeadRow, 16, 16, 16, 0);
+
+  FDetailBadge := MakeRect(HeadRow, COL_GREY, 20);
   FDetailBadge.Align := TAlignLayout.Left;
-  FDetailBadge.Width := 64;
-  FDetailBadge.Height := 64;
-  SetMargins(FDetailBadge, 16, 12, 0, 12);
+  FDetailBadge.Width := 40;
   FDetailBadge.HitTest := False;
 
-  FDetailBadgeText := MakeLabel(FDetailBadge, '!', 24, COL_WHITE, True);
+  FDetailBadgeText := MakeLabel(FDetailBadge, '', 20, COL_WHITE, False);
   CenterLabel(FDetailBadgeText);
 
-  FDetailCategory := MakeLabel(Content, '', 12, COL_BLUE, True);
-  FDetailCategory.Height := 20;
-  SetMargins(FDetailCategory, 16, 8, 16, 0);
+  FDetailCategory := MakeLabel(HeadRow, '', 13, COL_GREY, False);
+  FDetailCategory.Align := TAlignLayout.Left;
+  FDetailCategory.Width := 160;
+  FDetailCategory.WordWrap := False;
+  FDetailCategory.TextSettings.VertAlign := TTextAlign.Center;
+  SetMargins(FDetailCategory, 12, 0, 0, 0);
 
-  FDetailTitle := MakeLabel(Content, '', 20, COL_TEXT, True);
-  FDetailTitle.Height := 62;
-  SetMargins(FDetailTitle, 16, 4, 16, 0);
+  FDetailTag := MakeRect(HeadRow, COL_YELLOW, 9);
+  FDetailTag.Align := TAlignLayout.Right;
+  FDetailTag.Width := 54;
+  FDetailTag.Visible := False;
+  FDetailTag.HitTest := False;
+  SetMargins(FDetailTag, 0, 11, 0, 11);
 
-  FDetailMeta := MakeLabel(Content, '', 13, COL_GREY, False);
-  FDetailMeta.Height := 22;
-  SetMargins(FDetailMeta, 16, 2, 16, 0);
+  TagLbl := MakeLabel(FDetailTag, 'ВАЖНО', 10, COL_BLACK, True);
+  CenterLabel(TagLbl);
 
-  FDetailText := MakeLabel(Content, '', 15, $FF374151, False);
-  FDetailText.Height := 210;
-  SetMargins(FDetailText, 16, 14, 16, 0);
+  FDetailTitle := MakeLabel(DetailContent, '', 20, COL_BLACK, True);
+  FDetailTitle.Height := 56;
+  SetMargins(FDetailTitle, 16, 16, 16, 0);
+
+  FDetailMeta := MakeLabel(DetailContent, '', 13, COL_GREY, False);
+  FDetailMeta.Height := 20;
+  SetMargins(FDetailMeta, 16, 6, 16, 0);
+
+  Divider2 := MakeRect(DetailContent, COL_DIVIDER, 0);
+  Divider2.Align := TAlignLayout.Top;
+  Divider2.Height := 1;
+  SetMargins(Divider2, 16, 16, 16, 0);
+
+  FDetailText := MakeLabel(DetailContent, '', 15, COL_BLACK, False);
+  FDetailText.Height := 220;
+  SetMargins(FDetailText, 16, 16, 16, 0);
 end;
 
 procedure TMainForm.ShowDetail(const Ad: TCityAd);
@@ -536,20 +672,12 @@ begin
   FDetailBadge.Fill.Color := Ad.Color;
   FDetailBadgeText.Text := Ad.IconText;
 
-  FDetailCategory.Text := Ad.Category.ToUpper;
-  if Ad.IsImportant then
-  begin
-    FDetailCategory.Text := FDetailCategory.Text + '  •  ВАЖНО';
-    FDetailCategory.TextSettings.FontColor := COL_ORANGE;
-  end
-  else
-    FDetailCategory.TextSettings.FontColor := COL_BLUE;
+  FDetailCategory.Text := Ad.Category;
+  FDetailTag.Visible := Ad.IsImportant;
 
   FDetailTitle.Text := Ad.Title;
-  FDetailMeta.Text := Ad.Place + '   •   ' + Ad.DateText;
-  FDetailText.Text := Ad.Description + #13#10#13#10 +
-    'Информация носит справочный характер и может обновляться. ' +
-    'Следите за задачами в этом приложении.';
+  FDetailMeta.Text := Ad.Place + '  ·  ' + Ad.DateText;
+  FDetailText.Text := Ad.Description;
 
   FMainView.Visible := False;
   FDetailView.Visible := True;
@@ -569,7 +697,16 @@ end;
 
 procedure TMainForm.SearchChanged(Sender: TObject);
 begin
+  FClearBtn.Visible := Trim(FSearchEdit.Text) <> '';
   RefreshAds;
+end;
+
+procedure TMainForm.ClearSearchClick(Sender: TObject);
+begin
+  FSearchEdit.Text := '';
+  FClearBtn.Visible := False;
+  RefreshAds;
+  FSearchEdit.SetFocus;
 end;
 
 procedure TMainForm.SearchApplyStyle(Sender: TObject);
@@ -603,6 +740,44 @@ begin
   Ad := FindAdById((Sender as TControl).Tag);
   if Assigned(Ad) then
     ShowDetail(Ad);
+end;
+
+procedure TMainForm.CardMouseDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Single);
+begin
+  { Строка под пальцем становится серой }
+  (Sender as TRectangle).Fill.Color := COL_BG;
+end;
+
+procedure TMainForm.CardMouseUp(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Single);
+begin
+  CardRestoreColor(Sender);
+end;
+
+procedure TMainForm.CardMouseLeave(Sender: TObject);
+begin
+  CardRestoreColor(Sender);
+end;
+
+procedure TMainForm.CardRestoreColor(Sender: TObject);
+var
+  Ad: TCityAd;
+begin
+  Ad := FindAdById((Sender as TControl).Tag);
+  if Assigned(Ad) and Ad.IsImportant then
+    (Sender as TRectangle).Fill.Color := COL_UNREAD
+  else
+    (Sender as TRectangle).Fill.Color := COL_WHITE;
+end;
+
+procedure TMainForm.ResetClick(Sender: TObject);
+begin
+  FSearchEdit.Text := '';
+  FClearBtn.Visible := False;
+  FSelectedCategory := 'Все';
+  RefreshChips;
+  RefreshAds;
 end;
 
 procedure TMainForm.BackClick(Sender: TObject);
